@@ -1,121 +1,141 @@
--- [[ 🍌 BANANA UNIVERSAL COMBAT BYPASS 🍌 ]] --
--- Ten skrypt wrzuć jako "Universal" do swojego generatora
+-- [[ 🍌 BANANA UNIVERSAL COMBAT GUI 🍌 ]] --
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
 
+local Window = Rayfield:CreateWindow({
+   Name = "🍌 Banana Universal Combat",
+   LoadingTitle = "Bypassing PVP Systems...",
+   LoadingSubtitle = "by Banana Hub",
+   ConfigurationSaving = { Enabled = false }
+})
+
+-- [[ ZMIENNE ]] --
 local LPlayer = game.Players.LocalPlayer
 local Mouse = LPlayer:GetMouse()
 local Camera = game.Workspace.CurrentCamera
 
--- [[ CONFIG ]] --
-_G.SilentAimEnabled = true
-_G.FOVSize = 150
-_G.AimPart = "HumanoidRootPart" -- Lub "Head"
-_G.SpeedEnabled = true
-_G.SpeedValue = 45
+_G.SilentAim = false
+_G.FOV = 150
+_G.SpeedEnabled = false
+_G.SpeedValue = 16
+_G.AutoDead = false
 
 -- [[ FOV CIRCLE ]] --
 local FOVCircle = Drawing.new("Circle")
 FOVCircle.Thickness = 2
 FOVCircle.Color = Color3.fromRGB(255, 215, 0)
-FOVCircle.Filled = false
-FOVCircle.Transparency = 1
-FOVCircle.Visible = true
+FOVCircle.Visible = false
 
-task.spawn(function()
-    while task.wait() do
-        FOVCircle.Radius = _G.FOVSize
-        FOVCircle.Position = Vector2.new(Mouse.X, Mouse.Y + 36)
-    end
-end)
+-- [[ TABS ]] --
+local MainTab = Window:CreateTab("Combat", 4483362458)
+local MiscTab = Window:CreateTab("Movement/Misc", 4483362458)
 
--- [[ SILENT AIM LOGIC ]] --
-local function GetClosestPlayer()
-    local closestPlayer = nil
-    local shortestDistance = _G.FOVSize
+-- [[ COMBAT TAB ]] --
+MainTab:CreateToggle({
+   Name = "Silent Aim",
+   CurrentValue = false,
+   Callback = function(Value) _G.SilentAim = Value end,
+})
 
+MainTab:CreateSlider({
+   Name = "FOV Size",
+   Range = {10, 600},
+   Increment = 5,
+   CurrentValue = 150,
+   Callback = function(Value) 
+      _G.FOV = Value 
+      FOVCircle.Radius = Value
+   end,
+})
+
+MainTab:CreateToggle({
+   Name = "Show FOV",
+   CurrentValue = false,
+   Callback = function(Value) FOVCircle.Visible = Value end,
+})
+
+-- [[ MOVEMENT TAB ]] --
+MiscTab:CreateToggle({
+   Name = "Stealth Speed (Bypass)",
+   CurrentValue = false,
+   Callback = function(Value) _G.SpeedEnabled = Value end,
+})
+
+MiscTab:CreateSlider({
+   Name = "Speed Value",
+   Range = {16, 200},
+   Increment = 1,
+   CurrentValue = 16,
+   Callback = function(Value) _G.SpeedValue = Value end,
+})
+
+MiscTab:CreateToggle({
+   Name = "Anti-Stomp (Auto Dead < 5HP)",
+   CurrentValue = false,
+   Callback = function(Value) _G.AutoDead = Value end,
+})
+
+-- [[ LOGIKA SILENT AIM ]] --
+local function GetClosest()
+    local target = nil
+    local dist = _G.FOV
     for _, v in pairs(game.Players:GetPlayers()) do
-        if v ~= LPlayer and v.Character and v.Character:FindFirstChild(_G.AimPart) and v.Character:FindFirstChild("Humanoid") and v.Character.Humanoid.Health > 0 then
-            local pos, onScreen = Camera:WorldToViewportPoint(v.Character[_G.AimPart].Position)
-            if onScreen then
-                local distance = (Vector2.new(pos.X, pos.Y) - Vector2.new(Mouse.X, Mouse.Y)).Magnitude
-                if distance < shortestDistance then
-                    closestPlayer = v
-                    shortestDistance = distance
+        if v ~= LPlayer and v.Character and v.Character:FindFirstChild("HumanoidRootPart") and v.Character:FindFirstChild("Humanoid") and v.Character.Humanoid.Health > 0 then
+            local pos, vis = Camera:WorldToViewportPoint(v.Character.HumanoidRootPart.Position)
+            if vis then
+                local mDist = (Vector2.new(pos.X, pos.Y) - Vector2.new(Mouse.X, Mouse.Y)).Magnitude
+                if mDist < dist then
+                    target = v
+                    dist = mDist
                 end
             end
         end
     end
-    return closestPlayer
+    return target
 end
 
--- [[ HOOKMETAMETHOD BYPASS ]] --
-local oldNamecall
-oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+-- [[ HOOKS ]] --
+local oldNC
+oldNC = hookmetamethod(game, "__namecall", function(self, ...)
     local method = getnamecallmethod()
-    local args = {...}
-
-    if _G.SilentAimEnabled and method == "FindPartOnRayWithIgnoreList" then
-        local target = GetClosestPlayer()
-        if target then
-            -- Podmieniamy wynik Raycasta na pozycję przeciwnika
-            return target.Character[_G.AimPart], target.Character[_G.AimPart].Position, Vector3.new(0,1,0), target.Character[_G.AimPart].Material
+    if _G.SilentAim and method == "FindPartOnRayWithIgnoreList" and not checkcaller() then
+        local t = GetClosest()
+        if t then
+            return t.Character.HumanoidRootPart, t.Character.HumanoidRootPart.Position, Vector3.new(0,1,0), t.Character.HumanoidRootPart.Material
         end
     end
-    return oldNamecall(self, ...)
+    return oldNC(self, ...)
 end)
 
--- [[ STEALTH SPEED (HOOK INDEX) ]] --
-local oldIndex
-oldIndex = hookmetamethod(game, "__index", function(self, index)
+local oldIdx
+oldIdx = hookmetamethod(game, "__index", function(self, index)
     if not checkcaller() and self:IsA("Humanoid") and index == "WalkSpeed" then
-        return 16 -- Serwer widzi zawsze 16
+        return 16 -- Serwer widzi zawsze 16 (Bypass)
     end
-    return oldIndex(self, index)
+    return oldIdx(self, index)
 end)
 
--- [[ COMBAT UTILS loop ]] --
+-- [[ MAIN LOOP ]] --
 task.spawn(function()
     while task.wait() do
-        -- Speed Hack
-        if _G.SpeedEnabled and LPlayer.Character and LPlayer.Character:FindFirstChild("Humanoid") then
-            LPlayer.Character.Humanoid.WalkSpeed = _G.CustomSpeed or _G.SpeedValue
-        end
+        -- FOV Pos
+        FOVCircle.Position = Vector2.new(Mouse.X, Mouse.Y + 36)
         
-        -- Bypass Auto-Dead (Jeśli chcesz szybko zginąć przy małym HP pod PVP)
+        -- Speed logic
         if LPlayer.Character and LPlayer.Character:FindFirstChild("Humanoid") then
-            if LPlayer.Character.Humanoid.Health > 0 and LPlayer.Character.Humanoid.Health < 5 then
-                 LPlayer.Character:BreakJoints() -- Szybki respawn przed "stompem"
+            if _G.SpeedEnabled then
+                LPlayer.Character.Humanoid.WalkSpeed = _G.SpeedValue
+            end
+            
+            -- Anti Stomp
+            if _G.AutoDead and LPlayer.Character.Humanoid.Health > 0 and LPlayer.Character.Humanoid.Health < 5 then
+                LPlayer.Character:BreakJoints()
             end
         end
     end
 end)
 
--- [[ PROSTE ESP (Box) ]] --
-local function CreateESP(p)
-    local box = Drawing.new("Square")
-    box.Visible = false
-    box.Color = Color3.new(1, 1, 1)
-    box.Thickness = 1
-    box.Filled = false
-
-    game:GetService("RunService").RenderStepped:Connect(function()
-        if p.Character and p.Character:FindFirstChild("HumanoidRootPart") and p.Character:FindFirstChild("Humanoid") and p.Character.Humanoid.Health > 0 then
-            local pos, onScreen = Camera:WorldToViewportPoint(p.Character.HumanoidRootPart.Position)
-            if onScreen then
-                box.Size = Vector2.new(1000 / pos.Z, 1500 / pos.Z)
-                box.Position = Vector2.new(pos.X - box.Size.X / 2, pos.Y - box.Size.Y / 2)
-                box.Visible = true
-            else
-                box.Visible = false
-            end
-        else
-            box.Visible = false
-        end
-    end)
-end
-
-for _, v in pairs(game.Players:GetPlayers()) do
-    if v ~= LPlayer then CreateESP(v) end
-end
-game.Players.PlayerAdded:Connect(CreateESP)
-
-print("🍌 Banana Universal Combat Loaded!")
+Rayfield:Notify({
+    Title = "Banana Universal Loaded",
+    Content = "Bypasses and GUI are ready! 🍌",
+    Duration = 5
+})
